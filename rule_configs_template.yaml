@@ -1,0 +1,373 @@
+# COMPLIANCE RULE CONFIGURATION
+# Version: 1.0
+# Last Updated: 2026-01-13
+# Description: Rule definitions for compliance intelligence platform
+
+# ═══════════════════════════════════════════════════════════════
+# MARKET SURVEILLANCE RULES
+# ═══════════════════════════════════════════════════════════════
+
+market_surveillance:
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 1: Pre-Announcement Trading Detection
+  # ───────────────────────────────────────────────────────────
+  - rule_id: MKT-001
+    rule_name: Pre-Announcement Trading Cluster
+    version: 1.0
+    enabled: true
+    signal_type: PRE_ANNOUNCEMENT_TRADING
+    severity: HIGH
+
+    parameters:
+      lookback_window_days: 20        # Days before announcement to check
+      min_trades_in_window: 3         # Minimum trades to trigger
+      min_total_value_usd: 100000     # Minimum combined value
+      transaction_types:              # Which trade types count
+        - SELL
+        - BUY
+
+    confidence_weights:
+      trade_count: 0.30               # More trades = higher confidence
+      total_value: 0.25               # Higher value = higher confidence
+      entity_risk_score: 0.25         # Risky actor = higher confidence
+      proximity_to_event: 0.20        # Closer = higher confidence
+
+    thresholds:
+      min_confidence: 0.50            # Below this, don't generate signal
+
+    notes: |
+      Detects insiders trading before material events (earnings).
+      Simulated earnings dates: quarterly from start date.
+      In production, integrate with earnings calendar API.
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 2: Repeated Insider Activity
+  # ───────────────────────────────────────────────────────────
+  - rule_id: MKT-002
+    rule_name: Repeated Suspicious Insider
+    version: 1.0
+    enabled: true
+    signal_type: REPEATED_INSIDER_ACTIVITY
+    severity: CRITICAL
+
+    parameters:
+      lookback_window_days: 90        # Check last 90 days
+      min_signal_count: 3             # 3+ signals = repeated pattern
+      signal_types:                   # Which signal types count
+        - PRE_ANNOUNCEMENT_TRADING
+        - OUTLIER_TRADE_SIZE
+        - COORDINATED_TRADING
+
+    confidence_weights:
+      signal_count: 0.40
+      signal_consistency: 0.30        # Similar patterns = higher
+      historical_risk: 0.30
+
+    thresholds:
+      min_confidence: 0.60
+
+    notes: |
+      Meta-rule that fires when insider accumulates multiple signals.
+      Indicates pattern of behavior, not isolated incident.
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 3: Coordinated Trading
+  # ───────────────────────────────────────────────────────────
+  - rule_id: MKT-003
+    rule_name: Coordinated Insider Trading
+    version: 1.0
+    enabled: true
+    signal_type: COORDINATED_TRADING
+    severity: HIGH
+
+    parameters:
+      time_window_days: 7             # Insiders trading within 7 days
+      min_insiders: 2                 # At least 2 insiders
+      same_ticker: true               # Must be same company
+      same_direction: true            # All BUY or all SELL
+      min_total_value_usd: 500000
+
+    confidence_weights:
+      insider_count: 0.35
+      temporal_proximity: 0.25        # Tighter cluster = higher
+      value_concentration: 0.20
+      entity_risk_scores: 0.20
+
+    thresholds:
+      min_confidence: 0.55
+
+    notes: |
+      Detects potential coordination between insiders.
+      Could indicate shared non-public information.
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 4: Outlier Trade Size
+  # ───────────────────────────────────────────────────────────
+  - rule_id: MKT-004
+    rule_name: Statistically Significant Trade Size
+    version: 1.0
+    enabled: true
+    signal_type: OUTLIER_TRADE_SIZE
+    severity: MEDIUM
+
+    parameters:
+      min_z_score: 3.0                # 3 std devs from mean
+      percentile_threshold: 95        # OR above 95th percentile
+      min_absolute_value_usd: 500000  # Must be at least $500K
+      historical_window_days: 365     # Compare to last year
+
+    confidence_weights:
+      z_score: 0.40                   # Higher z-score = higher confidence
+      absolute_value: 0.30
+      entity_risk_score: 0.20
+      percentile_rank: 0.10
+
+    thresholds:
+      min_confidence: 0.45
+
+    notes: |
+      Statistical outlier detection for trade sizes.
+      Requires sufficient historical data (min 5 trades).
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 5: Unusual Filing Delay
+  # ───────────────────────────────────────────────────────────
+  - rule_id: MKT-005
+    rule_name: Delayed SEC Filing
+    version: 1.0
+    enabled: false                    # Disabled for now (data limitation)
+    signal_type: UNUSUAL_FILING_DELAY
+    severity: LOW
+
+    parameters:
+      max_normal_delay_days: 5        # Typical is 2, allow buffer
+      percentile_threshold: 90        # Above 90th percentile of insider's history
+
+    confidence_weights:
+      delay_length: 0.50
+      regulatory_breach: 0.30         # If exceeds legal requirement
+      entity_pattern: 0.20
+
+    thresholds:
+      min_confidence: 0.35
+
+    notes: |
+      Currently disabled - synthetic data has random delays.
+      Enable when using real SEC EDGAR data.
+
+
+# ═══════════════════════════════════════════════════════════════
+# ON-CHAIN SURVEILLANCE RULES
+# ═══════════════════════════════════════════════════════════════
+
+on_chain_surveillance:
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 6: Whale Clustering
+  # ───────────────────────────────────────────────────────────
+  - rule_id: CHAIN-001
+    rule_name: Temporal Transfer Clustering
+    version: 1.0
+    enabled: true
+    signal_type: WHALE_CLUSTERING
+    severity: HIGH
+
+    parameters:
+      time_window_hours: 3            # 3-hour sliding window
+      min_transfers: 3                # At least 3 transfers
+      min_total_value_usd: 1000000    # $1M+ combined
+      max_gap_minutes: 180            # Max time between transfers
+
+    confidence_weights:
+      transfer_count: 0.35
+      total_value: 0.30
+      time_concentration: 0.20        # Tighter = higher
+      entity_risk_score: 0.15
+
+    thresholds:
+      min_confidence: 0.55
+
+    notes: |
+      Detects rapid, clustered on-chain activity.
+      May indicate coordinated dumps, wash trading, or panic.
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 7: Mixing/Layering Behavior
+  # ───────────────────────────────────────────────────────────
+  - rule_id: CHAIN-002
+    rule_name: Potential Mixing Pattern
+    version: 1.0
+    enabled: true
+    signal_type: MIXING_BEHAVIOR
+    severity: HIGH
+
+    parameters:
+      time_window_hours: 24           # Check 24-hour window
+      min_unknown_destinations: 5     # Sends to 5+ unknown wallets
+      min_transfer_value_usd: 50000   # Each transfer > $50K
+      max_exchange_pct: 20            # Less than 20% to exchanges
+
+    confidence_weights:
+      unknown_destination_count: 0.40
+      exchange_avoidance: 0.30        # Lower exchange % = higher confidence
+      value_distribution: 0.20        # Even splits = higher (classic mixing)
+      entity_risk_score: 0.10
+
+    thresholds:
+      min_confidence: 0.60
+
+    notes: |
+      Detects potential money laundering via layering.
+      Funds split across many unknown wallets to obscure trail.
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 8: Exchange Exodus
+  # ───────────────────────────────────────────────────────────
+  - rule_id: CHAIN-003
+    rule_name: Large Exchange Withdrawal
+    version: 1.0
+    enabled: true
+    signal_type: EXCHANGE_EXODUS
+    severity: MEDIUM
+
+    parameters:
+      min_value_usd: 5000000          # $5M+
+      percentile_threshold: 95        # OR 95th percentile for exchange
+      destination_type: unknown       # Must go to unknown wallet
+
+    confidence_weights:
+      transfer_size: 0.40
+      destination_obscurity: 0.30     # Unknown wallet = higher
+      exchange_reputation: 0.20       # Some exchanges more risky
+      timing_context: 0.10            # Market crash timing = higher
+
+    thresholds:
+      min_confidence: 0.50
+
+    notes: |
+      Large withdrawals to unknown wallets can precede:
+      - Exit scams
+      - Insider dumps
+      - OTC deals (less suspicious)
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 9: Dormant Wallet Activation
+  # ───────────────────────────────────────────────────────────
+  - rule_id: CHAIN-004
+    rule_name: Dormant Wallet Suddenly Active
+    version: 1.0
+    enabled: true
+    signal_type: DORMANT_ACTIVATION
+    severity: MEDIUM
+
+    parameters:
+      min_dormancy_days: 180          # Inactive for 6+ months
+      activation_criteria:
+        min_value_usd: 1000000        # $1M+ transfer
+        OR:
+          min_transfers: 3            # OR 3+ transfers in 24 hours
+
+    confidence_weights:
+      dormancy_length: 0.40           # Longer = higher confidence
+      activation_value: 0.30
+      destination_type: 0.20          # Unknown = higher
+      historical_activity: 0.10
+
+    thresholds:
+      min_confidence: 0.50
+
+    notes: |
+      Dormant wallets reactivating can indicate:
+      - Compromised private keys
+      - Early investor cashing out
+      - Recovered/seized funds moving
+
+  # ───────────────────────────────────────────────────────────
+  # Rule 10: Circular Flow (Advanced)
+  # ───────────────────────────────────────────────────────────
+  - rule_id: CHAIN-005
+    rule_name: Circular Fund Flow Detection
+    version: 1.0
+    enabled: false                    # Requires graph analysis (Phase 5+)
+    signal_type: CIRCULAR_FLOW
+    severity: HIGH
+
+    parameters:
+      max_time_window_days: 7         # Funds return within 7 days
+      min_hops: 2                     # At least 2 intermediate wallets
+      value_preservation_threshold: 0.80  # 80%+ of value returns
+
+    confidence_weights:
+      hop_count: 0.30                 # More hops = more suspicious
+      value_preservation: 0.30        # More preserved = more suspicious
+      time_to_return: 0.25            # Faster = higher (automated)
+      intermediate_types: 0.15        # Unknown wallets = higher
+
+    thresholds:
+      min_confidence: 0.65
+
+    notes: |
+      Advanced rule requiring graph traversal.
+      Detects wash trading or volume manipulation.
+      Implement in later phase with NetworkX.
+
+
+# ═══════════════════════════════════════════════════════════════
+# GLOBAL SETTINGS
+# ═══════════════════════════════════════════════════════════════
+
+global_settings:
+
+  # Confidence calculation
+  confidence:
+    weights:
+      statistical_strength: 0.40      # Statistical significance
+      evidence_count: 0.30            # Number of supporting facts
+      historical_context: 0.20        # Entity risk score
+      rule_precision: 0.10            # Rule's historical accuracy
+
+    thresholds:
+      auto_dismiss: 0.30              # Below this, don't show
+      low: 0.30                       # 0.30 - 0.50
+      medium: 0.50                    # 0.50 - 0.75
+      high: 0.75                      # 0.75 - 1.00
+
+  # Entity risk scoring
+  entity_risk:
+    recency_weight: 0.30              # Recent signals weighted more
+    frequency_weight: 0.25            # Number of signals
+    severity_weight: 0.25             # Signal severities
+    value_weight: 0.20                # Transaction values
+
+    categories:
+      low: 0.0                        # 0 - 33
+      medium: 33.0                    # 33 - 66
+      high: 66.0                      # 66 - 100
+
+  # Performance tuning
+  performance:
+    batch_size: 1000                  # Rows to process at once
+    max_parallel_rules: 4             # Concurrent rule execution
+    cache_entity_profiles: true       # Cache for 1 hour
+    log_level: INFO                   # DEBUG / INFO / WARNING / ERROR
+
+  # Audit settings
+  audit:
+    track_data_lineage: true
+    log_rule_executions: true
+    log_analyst_actions: true
+    retention_days: 365               # Keep logs for 1 year
+
+
+# ═══════════════════════════════════════════════════════════════
+# RULE EXECUTION SCHEDULE (Future)
+# ═══════════════════════════════════════════════════════════════
+
+# Future: Cron-like scheduling for automated rule runs
+# For now, manual execution via CLI
+
+scheduling:
+  enabled: false
+  default_frequency: daily            # daily / hourly / weekly
+  time_of_day: "02:00"                # 2 AM UTC
