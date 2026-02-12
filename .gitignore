@@ -1,22 +1,8 @@
-# Python
 venv/
 __pycache__/
 *.pyc
-*.pyo
-*.egg-info/
-.pytest_cache/
-.coverage
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# OS
 .DS_Store
-Thumbs.db
-
-# Project specific
-*.log
+.env
+.env.*
+*.sqlite3
+requirements.lock
